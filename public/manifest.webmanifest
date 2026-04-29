@@ -1,0 +1,20 @@
+{
+  "name": "EngPath — Học từ vựng tiếng Anh",
+  "short_name": "EngPath",
+  "description": "Học từ vựng tiếng Anh với AI, mnemonic và spaced repetition",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F8F7FF",
+  "theme_color": "#4F46E5",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
