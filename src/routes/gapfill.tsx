@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { PenLine, Sparkles, RotateCw, Check, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { PenLine, Sparkles, RotateCw, Check, X, BookOpen, Tag } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
@@ -17,9 +17,16 @@ export const Route = createFileRoute("/gapfill")({
   ),
 });
 
+type Word = {
+  id: string;
+  word: string;
+  topic: string | null;
+};
+
 function GapfillPage() {
   const { user } = useAuth();
-  const [deck, setDeck] = useState<{ id: string; word: string }[]>([]);
+  const [deck, setDeck] = useState<Word[]>([]);
+  const [selectedTopic, setSelectedTopic] = useState<string>("all");
   const [busy, setBusy] = useState(false);
   const [exercise, setExercise] = useState<GapfillResult | null>(null);
   const [answers, setAnswers] = useState<string[]>([]);
@@ -29,25 +36,46 @@ function GapfillPage() {
     if (!user) return;
     supabase
       .from("vocabulary_deck")
-      .select("id, word")
+      .select("id, word, topic")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
-      .limit(80)
-      .then(({ data }) => setDeck((data as { id: string; word: string }[]) || []));
+      .then(({ data }) => setDeck((data as Word[]) || []));
   }, [user]);
+
+  const allTopics = useMemo(() => {
+    const set = new Set<string>();
+    let hasUntagged = false;
+    deck.forEach((w) => {
+      if (w.topic) set.add(w.topic);
+      else hasUntagged = true;
+    });
+    const list = Array.from(set).sort();
+    if (hasUntagged) list.unshift("(chưa có chủ đề)");
+    return list;
+  }, [deck]);
+
+  const getFilteredWords = () => {
+    if (selectedTopic === "all") return deck;
+    if (selectedTopic === "(chưa có chủ đề)") return deck.filter(w => !w.topic);
+    return deck.filter(w => w.topic === selectedTopic);
+  };
 
   const start = async () => {
     if (!user) return;
-    if (deck.length < 3) {
-      toast.error("Cần ít nhất 3 từ trong deck");
+    const filtered = getFilteredWords();
+    if (filtered.length < 3) {
+      toast.error(selectedTopic === "all" 
+        ? "Cần ít nhất 3 từ trong deck" 
+        : `Chủ đề "${selectedTopic}" cần ít nhất 3 từ`
+      );
       return;
     }
     setBusy(true);
     setResult(null);
     setExercise(null);
-    // pick 5-7 random words
-    const count = Math.min(deck.length, 5 + Math.floor(Math.random() * 3));
-    const shuffled = [...deck].sort(() => Math.random() - 0.5).slice(0, count);
+    // pick 5-7 random words from filtered list
+    const count = Math.min(filtered.length, 5 + Math.floor(Math.random() * 3));
+    const shuffled = [...filtered].sort(() => Math.random() - 0.5).slice(0, count);
     const words = shuffled.map((w) => w.word);
 
     const keys = getProviderKeyList();
@@ -142,14 +170,63 @@ function GapfillPage() {
           <p className="text-sm text-muted-foreground">
             AI sẽ tạo một đoạn văn ngắn dùng các từ trong deck của bạn. Hãy điền đúng từ vào chỗ trống.
           </p>
+          
+          {/* Topic Selector */}
+          {allTopics.length > 0 && (
+            <div className="mt-4 rounded-xl border border-border bg-secondary/30 p-4">
+              <div className="flex items-center gap-2 mb-2 text-sm font-medium text-foreground">
+                <Tag className="h-4 w-4 text-primary" />
+                Chọn chủ đề
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={() => setSelectedTopic("all")}
+                  className={`rounded-full px-3 py-1.5 text-sm transition-colors ${
+                    selectedTopic === "all"
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-secondary text-secondary-foreground hover:bg-secondary/80"
+                  }`}
+                >
+                  Tất cả ({deck.length})
+                </button>
+                {allTopics.map((topic) => {
+                  const count = topic === "(chưa có chủ đề)" 
+                    ? deck.filter(w => !w.topic).length 
+                    : deck.filter(w => w.topic === topic).length;
+                  return (
+                    <button
+                      key={topic}
+                      onClick={() => setSelectedTopic(topic)}
+                      className={`rounded-full px-3 py-1.5 text-sm transition-colors ${
+                        selectedTopic === topic
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-secondary text-secondary-foreground hover:bg-secondary/80"
+                      }`}
+                    >
+                      {topic} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <span className="text-sm text-muted-foreground">
-              Deck hiện có <strong className="text-foreground">{deck.length}</strong> từ
+              {selectedTopic === "all" ? (
+                <>Deck hiện có <strong className="text-foreground">{deck.length}</strong> từ</>
+              ) : (
+                <>Chủ đề "<strong className="text-foreground">{selectedTopic}</strong>" có {getFilteredWords().length} từ</>
+              )}
             </span>
-            <Button onClick={start} disabled={deck.length < 3} className="gap-2">
+            <Button 
+              onClick={start} 
+              disabled={getFilteredWords().length < 3} 
+              className="gap-2"
+            >
               <Sparkles className="h-4 w-4" /> Tạo bài tập
             </Button>
-            {deck.length < 3 && (
+            {getFilteredWords().length < 3 && (
               <Button asChild variant="outline">
                 <Link to="/add">Thêm từ</Link>
               </Button>
@@ -167,6 +244,12 @@ function GapfillPage() {
 
       {exercise && (
         <div className="space-y-4">
+          {selectedTopic !== "all" && (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <BookOpen className="h-4 w-4" />
+              Chủ đề: <span className="font-medium text-foreground">{selectedTopic}</span>
+            </div>
+          )}
           <div className="rounded-2xl bg-card p-6 shadow-[var(--shadow-card)]">
             {renderParagraph()}
           </div>

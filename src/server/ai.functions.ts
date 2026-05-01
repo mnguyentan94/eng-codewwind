@@ -474,13 +474,20 @@ export const roleplayFeedback = createServerFn({ method: "POST" })
       .map((m) => `${m.role === "user" ? "Learner" : "AI"}: ${m.content}`)
       .join("\n");
     const prompt = `Analyze this English role-play between a Vietnamese learner and an AI partner.
-Scenario: ${data.scenario}
-Target vocab to encourage: ${data.target_words.join(", ") || "(none)"}
+Scenario: "${data.scenario}"
+Learner's vocabulary list (for reference): ${data.target_words.join(", ") || "(none)"}
 
 Transcript:
 ${transcript}
 
-Evaluate BOTH vocabulary usage AND grammar. Provide detailed feedback.
+EVALUATION RULES:
+1. The scenario context is MOST IMPORTANT - evaluate based on NATURAL language for this specific scenario
+2. The vocab list is OPTIONAL - only suggest using those words if they FIT the scenario context
+3. If the vocab list contains words unrelated to the scenario (e.g., business words in a cafe scenario), DO NOT penalize the learner for not using them
+4. Focus on grammar accuracy and appropriate vocabulary for the given scenario
+5. Give feedback on naturalness and appropriateness for the specific role-play context
+
+Provide detailed feedback.
 
 Respond ONLY with JSON:
 {
@@ -488,20 +495,21 @@ Respond ONLY with JSON:
   "strengths_vn": ["điểm mạnh về từ vựng/ngữ pháp 1", "điểm mạnh 2"],
   "improvements_vn": ["gợi ý cải thiện về từ vựng/ngữ pháp 1", "gợi ý cải thiện 2"],
   "grammar_vn": ["lỗi ngữ pháp 1: câu đúng", "lỗi ngữ pháp 2: câu đúng"],
-  "words_used": ["từ trong target_words mà learner đã dùng"],
+  "words_used": ["từ từ vocab list mà learner đã dùng một cách tự nhiên trong ngữ cảnh"],
   "score": 0-100
 }
 
 Grammar analysis requirements:
 - Identify specific grammar mistakes (tense errors, article usage, prepositions, word order, etc.)
-- For EACH mistake, provide ONE string in this exact format: "Loại lỗi: 'câu sai' → 'câu đúng'"
+- For EACH mistake, provide ONE string in this exact format: "Loại lỗi: 'câu sai' → 'câu đúng' (giải thích ngắn)"
 - Example strings in grammar_vn array:
-  "Sai thì quá khứ: 'I go yesterday' → 'I went yesterday'"
-  "Thiếu mạo từ: 'I have car' → 'I have a car'"
-  "Sai giới từ: 'I arrive at Monday' → 'I arrive on Monday'"
+  "Sai thì quá khứ: 'I go yesterday' → 'I went yesterday' (hành động đã xảy ra dùng quá khứ)"
+  "Thiếu mạo từ: 'I have car' → 'I have a car' (danh từ đếm được cần mạo từ a/an)"
+  "Sai giới từ: 'I arrive at Monday' → 'I arrive on Monday' (ngày trong tuần dùng on)"
 - Return an array of strings, NOT objects
 - If no grammar mistakes found, return empty array []
-- Focus on common Vietnamese learner mistakes`;
+- Focus on common Vietnamese learner mistakes
+- IMPORTANT: Consider the ROLE (who is speaking) before suggesting corrections. A customer saying "I'll take one cup of coffee" is NATURAL and CORRECT (it means "I will have/order"). Only correct actual errors, not stylistic choices.`;
 
     const ai = await callAI(
       { messages: [{ role: "user", content: prompt }], response_format: { type: "json_object" } },

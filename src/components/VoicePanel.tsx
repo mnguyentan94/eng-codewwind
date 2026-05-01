@@ -59,23 +59,14 @@ export function VoicePanel({ onClose, onSend }: Props) {
   const [rereadAttempts, setRereadAttempts] = useState(0);
   const [rereadPassed, setRereadPassed] = useState(false);
   const recRef = useRef<SR | null>(null);
-  const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     return () => {
       try { recRef.current?.abort(); } catch { /* noop */ }
-      if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
     };
   }, []);
 
   if (!SRClass) return null;
-
-  const armSilenceTimer = () => {
-    if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
-    silenceTimerRef.current = setTimeout(() => {
-      try { recRef.current?.stop(); } catch { /* noop */ }
-    }, 5000);
-  };
 
   const startRecording = (mode: "main" | "reread") => {
     const rec = new SRClass();
@@ -83,17 +74,22 @@ export function VoicePanel({ onClose, onSend }: Props) {
     rec.continuous = true;
     rec.interimResults = true;
     let finalText = "";
+    let resultIndex = 0; // Track which results we've processed
     rec.onresult = (e) => {
       let interimText = "";
-      for (let i = 0; i < e.results.length; i++) {
+      // Only process new results from resultIndex onwards
+      for (let i = resultIndex; i < e.results.length; i++) {
         const r = e.results[i];
         const t = r[0].transcript;
-        if (r.isFinal) finalText += t + " ";
-        else interimText += t;
+        if (r.isFinal) {
+          finalText += t + " ";
+          resultIndex++; // Move past this final result
+        } else {
+          interimText += t;
+        }
       }
       setInterim(interimText);
-      armSilenceTimer();
-      if (finalText) {
+      if (finalText || interimText) {
         if (mode === "main") setTranscript((finalText + interimText).trim());
       }
     };
@@ -105,7 +101,6 @@ export function VoicePanel({ onClose, onSend }: Props) {
     rec.onend = () => {
       setRecording(false);
       setInterim("");
-      if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
       const text = finalText.trim();
       if (mode === "main") {
         if (text) {
@@ -143,7 +138,6 @@ export function VoicePanel({ onClose, onSend }: Props) {
     }
     try {
       rec.start();
-      armSilenceTimer();
     } catch (e) {
       setRecording(false);
       toast.error("Không khởi động được mic");
@@ -234,7 +228,7 @@ export function VoicePanel({ onClose, onSend }: Props) {
             {recording ? <MicOff className="relative h-8 w-8" /> : <Mic className="relative h-8 w-8" />}
           </button>
           <div className="text-center text-sm text-muted-foreground">
-            {recording ? "Đang nghe... bấm để dừng (tự dừng sau 5s im lặng)" : "Bấm mic và nói bằng tiếng Anh"}
+            {recording ? "🎙 Đang ghi âm... Bấm nút đỏ để dừng" : "Bấm mic để bắt đầu ghi âm"}
           </div>
           {interim && (
             <div className="min-h-[2rem] w-full rounded-lg bg-muted px-3 py-2 text-sm italic text-muted-foreground">
@@ -323,9 +317,9 @@ export function VoicePanel({ onClose, onSend }: Props) {
                   disabled={rereadPassed && rereadAttempts === 0}
                 >
                   {recording ? (
-                    <><MicOff className="h-4 w-4" /> Dừng</>
+                    <><MicOff className="h-4 w-4" /> 🔴 Dừng ghi</>
                   ) : (
-                    <><Mic className="h-4 w-4" /> 🎙 Đọc lại câu này {rereadAttempts > 0 && `(${rereadAttempts}/3)`}</>
+                    <><Mic className="h-4 w-4" /> 🎙 Bắt đầu đọc {rereadAttempts > 0 && `(${rereadAttempts}/3)`}</>
                   )}
                 </Button>
                 {rereadTranscript && (

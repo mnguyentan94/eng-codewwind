@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Repeat, Sparkles, RotateCw, Check } from "lucide-react";
+import { Repeat, Sparkles, RotateCw, Check, Languages, Eye } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
@@ -72,6 +73,9 @@ function ReviewPage() {
   const [cards, setCards] = useState<Card[]>([]);
   const [idx, setIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [reverseMode, setReverseMode] = useState(false);
+  const [userGuess, setUserGuess] = useState("");
+  const [guessResult, setGuessResult] = useState<"correct" | "wrong" | null>(null);
   const [loading, setLoading] = useState(true);
   const [doneCount, setDoneCount] = useState(0);
 
@@ -156,6 +160,9 @@ function ReviewPage() {
     setCards(mapped);
     setIdx(0);
     setFlipped(false);
+    setReverseMode(Math.random() < 0.4); // 40% reverse mode
+    setUserGuess("");
+    setGuessResult(null);
     setDoneCount(0);
     setLoading(false);
   };
@@ -166,6 +173,18 @@ function ReviewPage() {
   }, [user]);
 
   const current = cards[idx];
+
+  // Kiểm tra đáp án khi flip trong reverse mode
+  useEffect(() => {
+    if (flipped && reverseMode && userGuess.trim() && current) {
+      const normalizedGuess = userGuess.trim().toLowerCase();
+      const correctAnswer = current.word.toLowerCase();
+      // Allow minor variations (with/without spaces, hyphens)
+      const isCorrect = normalizedGuess === correctAnswer || 
+                       normalizedGuess.replace(/[-\s]/g, '') === correctAnswer.replace(/[-\s]/g, '');
+      setGuessResult(isCorrect ? "correct" : "wrong");
+    }
+  }, [flipped, reverseMode, userGuess, current]);
 
   const xpFor = (rating: number) => [0, 5, 10, 15][rating] ?? 0;
 
@@ -209,6 +228,9 @@ function ReviewPage() {
 
     setDoneCount((c) => c + 1);
     setFlipped(false);
+    setReverseMode(Math.random() < 0.4);
+    setUserGuess("");
+    setGuessResult(null);
     setIdx((i) => i + 1);
   };
 
@@ -317,13 +339,44 @@ function ReviewPage() {
 
       {/* flashcard */}
       <div
-        onClick={() => setFlipped((f) => !f)}
+        onClick={() => !reverseMode && setFlipped((f) => !f)}
         className="group relative min-h-[340px] cursor-pointer rounded-3xl bg-card p-6 shadow-[var(--shadow-elegant)] transition-transform active:scale-[0.99]"
         role="button"
         tabIndex={0}
-        onKeyDown={(e) => (e.key === " " || e.key === "Enter") && setFlipped((f) => !f)}
+        onKeyDown={(e) => !reverseMode && (e.key === " " || e.key === "Enter") && setFlipped((f) => !f)}
       >
-        {!flipped ? (
+        {/* Reverse Mode: Hiển thị nghĩa Việt, yêu cầu nhập từ Anh */}
+        {reverseMode && !flipped ? (
+          <div className="flex h-full min-h-[280px] flex-col items-center justify-center text-center">
+            <div className="mb-3 flex items-center gap-2">
+              <Languages className="h-4 w-4 text-primary" />
+              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">Chế độ ngược</span>
+            </div>
+            <p className="text-sm text-muted-foreground mb-2">Nghĩa tiếng Việt:</p>
+            <h2 className="text-2xl font-bold text-foreground mb-6">{current.meaning_vn}</h2>
+            
+            <div className="w-full max-w-xs space-y-3">
+              <Input
+                value={userGuess}
+                onChange={(e) => setUserGuess(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && userGuess.trim() && setFlipped(true)}
+                placeholder="Nhập từ tiếng Anh..."
+                className="text-center text-lg"
+                autoFocus
+              />
+              <Button 
+                onClick={(e) => { e.stopPropagation(); setFlipped(true); }}
+                disabled={!userGuess.trim()}
+                className="w-full gap-2"
+              >
+                <Eye className="h-4 w-4" /> Xem đáp án
+              </Button>
+            </div>
+            <p className="mt-4 text-xs text-muted-foreground">
+              Nhập từ tiếng Anh rồi bấm "Xem đáp án"
+            </p>
+          </div>
+        ) : !flipped ? (
           <div className="flex h-full min-h-[280px] flex-col items-center justify-center text-center">
             <div className="mb-3 flex items-center gap-2">
               {current.word_type && <WordTypeBadge type={current.word_type} />}
@@ -346,6 +399,17 @@ function ReviewPage() {
           </div>
         ) : (
           <div className="animate-slide-up space-y-4">
+            {/* Hiển thị kết quả đoán trong reverse mode */}
+            {reverseMode && guessResult && (
+              <div className={`rounded-xl p-3 text-center ${guessResult === "correct" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>
+                <div className="font-bold">
+                  {guessResult === "correct" ? "✓ Chính xác!" : "✗ Chưa đúng"}
+                </div>
+                {guessResult === "wrong" && (
+                  <div className="text-sm mt-1">Bạn nhập: "{userGuess}"</div>
+                )}
+              </div>
+            )}
             <div className="flex items-center gap-2">
               <span className="text-xl font-bold text-foreground">{current.word}</span>
               {current.word_type && <WordTypeBadge type={current.word_type} />}
